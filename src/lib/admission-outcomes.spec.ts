@@ -82,9 +82,36 @@ test('closure preserves returned/incomplete reasons without counting modalities 
 	assert.equal(source[0].processingStatus, 'devuelto');
 });
 
+test('modality locked at planilla generation excludes alternatives without marking enrolled yet', () => {
+	assert.deepEqual(
+		admissionOutcome(offer({ selectedAdmissionId: 1, processingStatus: 'pendiente' })),
+		{ outcome: 'pendiente', reason: 'Trámite incompleto' }
+	);
+	assert.deepEqual(
+		admissionOutcome(
+			offer({ selectedAdmissionId: 1, processingStatus: 'documentos_revisados' })
+		),
+		{ outcome: 'pendiente', reason: 'Documentos revisados (sin matrícula)' }
+	);
+	assert.deepEqual(
+		admissionOutcome(
+			offer({
+				selectedAdmissionId: 1,
+				processingStatus: 'documentos_revisados',
+				closedAt: '2026-11-24T12:00:00Z'
+			})
+		),
+		{ outcome: 'no_matriculado', reason: 'Documentos revisados (sin matrícula)' }
+	);
+	assert.deepEqual(admissionOutcome(offer({ selectedAdmissionId: 2 })), {
+		outcome: 'no_matriculado',
+		reason: 'Otra modalidad seleccionada'
+	});
+});
+
 test('other careers and processes remain independent for the same student', () => {
 	const report = buildEnrollmentReport([
-		offer({ selectedAdmissionId: 1 }),
+		offer({ selectedAdmissionId: 1, processingStatus: 'matriculado' }),
 		offer({ admissionId: 2, careerId: 2 }),
 		offer({ admissionId: 3, processId: 2 })
 	]);
@@ -99,6 +126,7 @@ test('100 assignments with 115 modality offers and 70 matriculations leave 30 un
 			admissionId: i + 1,
 			studentId: i + 1,
 			selectedAdmissionId: i < 70 ? i + 1 : null,
+			processingStatus: i < 70 ? 'matriculado' : null,
 			closedAt: '2026-11-24T12:00:00Z'
 		})
 	);

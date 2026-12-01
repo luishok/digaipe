@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { formatDate } from '$lib/dates';
+	import { processingStatusLabel } from '$lib/processing-status';
 	import EnrollmentReport from '$lib/components/EnrollmentReport.svelte';
 	import type { ReportMode } from '$lib/server/admisiones/statistics';
 	import type { PageServerData } from './$types';
@@ -204,7 +205,7 @@
 						<label for="filter_status">Estado</label>
 						<select id="filter_status" name="filter_status" multiple class="multi-select">
 							{#each reportMode === 'matricula' ? ['matriculado', 'no_matriculado', 'pendiente'] : data.options.statuses as value (value)}
-								<option {value} selected={has(data.spec?.filters.status, value)}>{value === 'no_matriculado' ? 'No matriculado' : value}</option>
+								<option {value} selected={has(data.spec?.filters.status, value)}>{processingStatusLabel(value)}</option>
 							{/each}
 						</select>
 					</div>
@@ -360,7 +361,7 @@
 							<table>
 								<caption>Datos principales de admisiones</caption>
 								<thead><tr><th>#</th>{#if data.spec.includeStudentData}<th>Cédula</th><th>Estudiante</th>{/if}<th>Fecha asignación origen</th><th>Fecha válida DIGAIPE</th><th>Estado</th><th>Carrera</th><th>Proceso</th><th>Modalidad</th><th>Período</th></tr></thead>
-								<tbody>{#each data.report.rows as row, index (row.admissionId)}<tr><td>{index + 1}</td>{#if data.spec.includeStudentData}<td>{row.cedula}</td><td>{row.student}</td>{/if}<td>{formatDate(row.assignmentDate)}</td><td>{formatDate(row.processingDate)}</td><td>{row.status ?? ''}</td><td>{row.career}</td><td>{row.process}</td><td>{row.modality} - {row.modalityName}</td><td>{row.period}</td></tr>{/each}</tbody>
+								<tbody>{#each data.report.rows as row, index (row.admissionId)}<tr><td>{index + 1}</td>{#if data.spec.includeStudentData}<td>{row.cedula}</td><td>{row.student}</td>{/if}<td>{formatDate(row.assignmentDate)}</td><td>{formatDate(row.processingDate)}</td><td>{processingStatusLabel(row.status)}</td><td>{row.career}</td><td>{row.process}</td><td>{row.modality} - {row.modalityName}</td><td>{row.period}</td></tr>{/each}</tbody>
 							</table>
 						</div>
 						<div class='table_container mt-3'>
@@ -392,6 +393,7 @@
 										<tr><th scope="row">No procesados</th><td>{r.noProcesados}</td></tr>
 										<tr><th scope="row">Procesados</th><td>{r.procesados}</td></tr>
 										<tr><th scope="row">Pendiente</th><td>{r.byStatus.pendiente}</td></tr>
+										<tr><th scope="row">Documentos revisados</th><td>{r.byStatus.documentos_revisados}</td></tr>
 										<tr><th scope="row">Matriculado</th><td>{r.byStatus.matriculado}</td></tr>
 										<tr><th scope="row">Devuelto</th><td>{r.byStatus.devuelto}</td></tr>
 									</tbody>
@@ -439,12 +441,12 @@
 						<div class='table_container mt-3'>
 							<table>
 								<caption>Matriz por {r.matrix.dimensionLabel.toLowerCase()}</caption>
-								<thead><tr><th>{r.matrix.dimensionLabel}</th><th>No procesado</th><th>Pendiente</th><th>Matriculado</th><th>Devuelto</th><th>Total</th><th>% matric.</th></tr></thead>
+								<thead><tr><th>{r.matrix.dimensionLabel}</th><th>No procesado</th><th>Pendiente</th><th>Doc. revisados</th><th>Matriculado</th><th>Devuelto</th><th>Total</th><th>% matric.</th></tr></thead>
 								<tbody>
 									{#each r.matrix.rows as row (row.label)}
-										<tr><th scope="row">{row.label}</th><td>{row.noProcesado}</td><td>{row.pendiente}</td><td>{row.matriculado}</td><td>{row.devuelto}</td><td>{row.total}</td><td>{pct(row.pctMatric)}</td></tr>
+										<tr><th scope="row">{row.label}</th><td>{row.noProcesado}</td><td>{row.pendiente}</td><td>{row.documentos_revisados}</td><td>{row.matriculado}</td><td>{row.devuelto}</td><td>{row.total}</td><td>{pct(row.pctMatric)}</td></tr>
 									{/each}
-									<tr><th scope="row">Total</th><td>{r.matrix.totals.noProcesado}</td><td>{r.matrix.totals.pendiente}</td><td>{r.matrix.totals.matriculado}</td><td>{r.matrix.totals.devuelto}</td><td>{r.matrix.totals.total}</td><td>{pct(r.matrix.totals.pctMatric)}</td></tr>
+									<tr><th scope="row">Total</th><td>{r.matrix.totals.noProcesado}</td><td>{r.matrix.totals.pendiente}</td><td>{r.matrix.totals.documentos_revisados}</td><td>{r.matrix.totals.matriculado}</td><td>{r.matrix.totals.devuelto}</td><td>{r.matrix.totals.total}</td><td>{pct(r.matrix.totals.pctMatric)}</td></tr>
 								</tbody>
 							</table>
 						</div>

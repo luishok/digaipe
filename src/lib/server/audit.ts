@@ -67,7 +67,9 @@ export type AuditAction =
 	| 'admission_planilla.printed'
 	| 'student_data.viewed'
 	| 'admission_document.reviewed'
-	| 'admission_document.unlocked';
+	| 'admission_document.unlocked'
+	| 'admission_modality.locked'
+	| 'app_setting.updated';
 
 type AuditPolicy = {
 	retainFullValues?: boolean;
@@ -113,7 +115,9 @@ const auditPolicies: Record<AuditAction, AuditPolicy> = {
 	'admission_planilla.printed': {},
 	'student_data.viewed': {},
 	'admission_document.reviewed': {},
-	'admission_document.unlocked': {}
+	'admission_document.unlocked': {},
+	'admission_modality.locked': {},
+	'app_setting.updated': {}
 };
 
 const sensitiveKeys = new Set([

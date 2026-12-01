@@ -22,7 +22,7 @@ import { normalizeStudentIdentity } from '$lib/student-identity';
 
 export type { ReportMode } from './report-mode';
 export type DateBasis = 'asignacion' | 'digaipe';
-export type ReviewStatus = 'pendiente' | 'matriculado' | 'devuelto';
+export type ReviewStatus = 'pendiente' | 'documentos_revisados' | 'matriculado' | 'devuelto';
 export type MatrixDimension = 'carrera' | 'facultad' | 'modalidad';
 
 export type StatisticsFilters = {
@@ -104,6 +104,7 @@ export type MatrixRow = {
 	label: string;
 	noProcesado: number;
 	pendiente: number;
+	documentos_revisados: number;
 	matriculado: number;
 	devuelto: number;
 	total: number;
@@ -116,7 +117,12 @@ export type Reconciliation = {
 	ofertas: number;
 	noProcesados: number;
 	procesados: number;
-	byStatus: { pendiente: number; matriculado: number; devuelto: number };
+	byStatus: {
+		pendiente: number;
+		documentos_revisados: number;
+		matriculado: number;
+		devuelto: number;
+	};
 	rates: {
 		matriculadosSobreAsignados: number;
 		matriculadosSobreProcesados: number;
@@ -463,7 +469,7 @@ export async function buildReconciliation(
 	const asignados = rows.length;
 	const procesados = rows.filter((r) => r.processingId !== null);
 	const noProcesados = asignados - procesados.length;
-	const byStatus = { pendiente: 0, matriculado: 0, devuelto: 0 };
+	const byStatus = { pendiente: 0, documentos_revisados: 0, matriculado: 0, devuelto: 0 };
 	for (const r of procesados)
 		if (r.status && r.status in byStatus) byStatus[r.status as ReviewStatus]++;
 
@@ -504,7 +510,10 @@ export async function buildReconciliation(
 	// ── Aging ──
 	const agingPendientes = bucketize(
 		procesados
-			.filter((r) => r.status === 'pendiente' && r.processingDate)
+			.filter(
+				(r) =>
+					(r.status === 'pendiente' || r.status === 'documentos_revisados') && r.processingDate
+			)
 			.map((r) => daysBetween(r.processingDate!, today))
 	);
 	const agingNoProcesados = bucketize(
@@ -512,7 +521,10 @@ export async function buildReconciliation(
 	);
 	const overduePendientes: OverduePendiente[] = spec.includeStudentData
 		? procesados
-				.filter((r) => r.status === 'pendiente' && r.processingDate)
+				.filter(
+					(r) =>
+						(r.status === 'pendiente' || r.status === 'documentos_revisados') && r.processingDate
+				)
 				.map((r) => ({
 					cedula: r.cedula,
 					student: r.student,
@@ -543,6 +555,7 @@ export async function buildReconciliation(
 		const cell = matrixMap.get(label) ?? {
 			noProcesado: 0,
 			pendiente: 0,
+			documentos_revisados: 0,
 			matriculado: 0,
 			devuelto: 0,
 			total: 0
@@ -563,12 +576,21 @@ export async function buildReconciliation(
 		(acc, r) => ({
 			noProcesado: acc.noProcesado + r.noProcesado,
 			pendiente: acc.pendiente + r.pendiente,
+			documentos_revisados: acc.documentos_revisados + r.documentos_revisados,
 			matriculado: acc.matriculado + r.matriculado,
 			devuelto: acc.devuelto + r.devuelto,
 			total: acc.total + r.total,
 			pctMatric: 0
 		}),
-		{ noProcesado: 0, pendiente: 0, matriculado: 0, devuelto: 0, total: 0, pctMatric: 0 }
+		{
+			noProcesado: 0,
+			pendiente: 0,
+			documentos_revisados: 0,
+			matriculado: 0,
+			devuelto: 0,
+			total: 0,
+			pctMatric: 0
+		}
 	);
 	matrixTotals.pctMatric = matrixTotals.total ? matrixTotals.matriculado / matrixTotals.total : 0;
 
@@ -606,7 +628,8 @@ function buildPivot(rows: ReportRow[], includeStudents: boolean, basis: DateBasi
 	>();
 	for (const row of rows) {
 		const date = basis === 'digaipe' ? row.processingDate! : row.assignmentDate;
-		const status = row.status ?? 'pendiente';
+		const status =
+			row.status === 'documentos_revisados' ? 'documentos revisados' : (row.status ?? 'pendiente');
 		const career = row.career;
 		const statusMap = dates.get(date) ?? new Map();
 		const careerMap = statusMap.get(status) ?? new Map();
@@ -654,7 +677,8 @@ function buildBreakdowns(rows: ReportRow[], basis: DateBasis): Record<string, Br
 	};
 	const date = (row: ReportRow) => basis === 'digaipe' ? row.processingDate! : row.assignmentDate;
 	const dimensions: Record<string, (row: ReportRow) => string> = {
-		Estado: (r) => r.status ?? 'Pendiente',
+		Estado: (r) =>
+			r.status === 'documentos_revisados' ? 'Documentos revisados' : (r.status ?? 'Pendiente'),
 		Diario: (r) => formatDate(date(r)),
 		'Semanal ISO': (r) => isoWeek(date(r)),
 		Mensual: (r) => formatMonth(date(r)),

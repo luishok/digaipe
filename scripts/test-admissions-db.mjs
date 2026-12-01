@@ -178,6 +178,7 @@ try {
 	const importer = await vite.ssrLoadModule('/src/lib/server/admisiones/import.ts');
 	const processing = await vite.ssrLoadModule('/src/lib/server/admisiones/processing.ts');
 	const planilla = await vite.ssrLoadModule('/src/lib/server/admisiones/planilla.ts');
+	const settings = await vite.ssrLoadModule('/src/lib/server/settings.ts');
 	const dbModule = await vite.ssrLoadModule('/src/lib/server/db/index.ts');
 	pool = dbModule.db.$client;
 	const context = {
@@ -209,10 +210,7 @@ try {
 	const closed = await enrollment.closeAdmissionProcess(1, 'CIERRE DE PRUEBA', context);
 	const snapshot = await enrollment.getClosure(closed.closureId);
 	assert.equal(snapshot.report.totals.no_matriculado, 1);
-	assert.equal(
-		snapshot.report.rows.find((r) => r.studentId === 3).reason,
-		'Sin trámite registrado'
-	);
+	assert.equal(snapshot.report.rows.find((r) => r.studentId === 3).reason, '');
 	await assert.rejects(review.unlockAdmission(1, 'PRUEBA', context), /cerrado/);
 	await assert.rejects(
 		owner.query('DELETE FROM admission_process_closures WHERE id=?', [snapshot.id]),
@@ -226,7 +224,6 @@ try {
 	);
 	const csv = exporter.buildEnrollmentCsv(snapshot.report, true);
 	assert.match(csv, /No matriculados/);
-	assert.match(csv, /Sin trámite registrado/);
 	const pdf = await exporter.buildEnrollmentPdf(snapshot.report, true);
 	assert.equal(Buffer.from(pdf).subarray(0, 4).toString(), '%PDF');
 	console.log(
@@ -386,13 +383,50 @@ try {
 		today,
 		context
 	);
+	// Modality is locked immediately at planilla generation, before matriculación.
+	await assert.rejects(
+		processing.ensureAdmissionProcessing(imported[1].id, 'admission-test', today, context),
+		/otra modalidad seleccionada/
+	);
+	const preEnrollReport = await enrollment.getEnrollmentReport(undefined, ['UA999/01-01-26']);
+	const preEnrollRow = preEnrollReport.rows.find((r) => r.cedula === 'V000000010');
+	assert.equal(preEnrollRow.outcome, 'pendiente');
+	// Strict mode enforces pendiente -> documentos_revisados -> matriculado.
+	await settings.setReviewFlowMode('strict', 'PRUEBA FLUJO ESTRICTO', context);
+	await assert.rejects(
+		review.reviewAdmissions([pending.processing.id], 'matriculado', '', context),
+		/Documentos revisados/
+	);
+	await review.reviewAdmissions([pending.processing.id], 'documentos_revisados', '', context);
+	const docsReviewedReport = await enrollment.getEnrollmentReport(undefined, ['UA999/01-01-26']);
+	const docsReviewedRow = docsReviewedReport.rows.find((r) => r.cedula === 'V000000010');
+	assert.equal(docsReviewedRow.outcome, 'pendiente');
+	assert.equal(docsReviewedRow.reason, 'Documentos revisados (sin matrícula)');
+	await review.reviewAdmissions([pending.processing.id], 'devuelto', 'FALTA COPIA', context);
+	await assert.rejects(
+		review.reviewAdmissions([pending.processing.id], 'matriculado', '', context),
+		/Documentos revisados/
+	);
+	await review.reviewAdmissions([pending.processing.id], 'documentos_revisados', '', context);
+	await review.reviewAdmissions([pending.processing.id], 'matriculado', '', context);
+	// Unlocking releases the modality selection and returns the row to pendiente.
+	await review.unlockAdmission(pending.processing.id, 'LIBERAR MODALIDAD', context);
+	const altPlanilla = await processing.ensureAdmissionProcessing(
+		imported[1].id,
+		'admission-test',
+		today,
+		context
+	);
+	await review.unlockAdmission(altPlanilla.processing.id, 'VOLVER A PRIMERA MODALIDAD', context);
+	// Flexible mode allows direct pendiente -> matriculado.
+	await settings.setReviewFlowMode('flexible', 'REGRESO A FLUJO FLEXIBLE', context);
 	await review.reviewAdmissions([pending.processing.id], 'matriculado', '', context);
 	await assert.rejects(
 		processing.ensureAdmissionProcessing(imported[1].id, 'admission-test', today, context),
 		/otra modalidad seleccionada/
 	);
 	console.log(
-		'PASS: upload preview/save/reimport/conflict detection and unprinted-alternative exclusion.'
+		'PASS: modality locks at planilla generation, documentos_revisados strict/flexible flows and unlock work end-to-end.'
 	);
 	// A review racing closure must either finish before the snapshot, or be rejected.
 	await owner.query(

@@ -3,6 +3,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { can } from '$lib/permissions';
 	import { formatDate } from '$lib/dates';
+	import { processingStatusLabel } from '$lib/processing-status';
 
 	let { data } = $props();
 
@@ -538,8 +539,8 @@
 						<td>
 							<div class="cedula-cell">
 								<span>{admission.cedula}</span>
-								{#if admission.processingStatus === 'pendiente' || admission.processingStatus === 'en proceso' || admission.processingStatus === 'devuelto' || admission.processingStatus === 'matriculado'}
-									<span class="status-badge status-{admission.processingStatus === 'en proceso' ? 'en-proceso' : admission.processingStatus}">{admission.processingStatus}</span>
+								{#if admission.processingStatus === 'pendiente' || admission.processingStatus === 'documentos_revisados' || admission.processingStatus === 'en proceso' || admission.processingStatus === 'devuelto' || admission.processingStatus === 'matriculado'}
+									<span class="status-badge status-{admission.processingStatus === 'en proceso' ? 'en-proceso' : admission.processingStatus}">{processingStatusLabel(admission.processingStatus)}</span>
 								{/if}
 							</div>
 						</td>

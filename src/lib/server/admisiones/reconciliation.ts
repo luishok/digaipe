@@ -26,6 +26,7 @@ export function collapseReconciliationOffers<T extends ReconciliationOffer>(offe
 		const ordered = [...group].sort((a, b) => a.admissionId - b.admissionId);
 		const representative =
 			ordered.find((r) => r.admissionId === r.selectedAdmissionId) ??
+			ordered.find((r) => r.status === 'documentos_revisados') ??
 			ordered.find((r) => r.status === 'pendiente') ??
 			ordered.find((r) => r.status === 'devuelto') ??
 			ordered.find((r) => r.processingId !== null) ??

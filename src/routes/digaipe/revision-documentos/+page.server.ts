@@ -2,7 +2,9 @@ import { auditContextFromEvent, auditStudentDataView } from '$lib/server/audit';
 import { caracasDateKey, dateValue } from '$lib/server/admisiones/processing';
 import { AdmissionConflict, selectionScope } from '$lib/server/admisiones/enrollment';
 import { reviewAdmissions, unlockAdmission } from '$lib/server/admisiones/review';
+import { getReviewFlowMode } from '$lib/server/settings';
 import { admissionOutcome } from '$lib/admission-outcomes';
+import { isReviewDecision } from '$lib/processing-status';
 import { db } from '$lib/server/db';
 import { searchCondition } from '$lib/server/admisiones/search';
 import {
@@ -49,7 +51,7 @@ export const load: PageServerLoad = async (event) => {
 		text: [students.apellidos_nombres, careers.programa_academico]
 	});
 	if (searchFilter) conditions.push(searchFilter);
-	const [source, processes] = await Promise.all([
+	const [source, processes, reviewFlowMode] = await Promise.all([
 		db
 			.select({
 				id: admissionProcessings.id,
@@ -82,19 +84,22 @@ export const load: PageServerLoad = async (event) => {
 		db
 			.select({ code: proceso_admission.code })
 			.from(proceso_admission)
-			.orderBy(asc(proceso_admission.code))
+			.orderBy(asc(proceso_admission.code)),
+		getReviewFlowMode()
 	]);
 	const rows = source
 		.map((row) => {
 			const effective = admissionOutcome({ ...row, processingStatus: row.status });
+			const isOtherModalitySelected =
+				row.selectedAdmissionId !== null && row.selectedAdmissionId !== row.admissionId;
 			return {
 				...row,
 				...effective,
-				canAct: !row.closedAt && row.selectedAdmissionId === null,
+				canAct: !row.closedAt && !isOtherModalitySelected && row.status !== 'matriculado',
 				canUnlockRow:
 					!row.closedAt &&
-					row.status !== 'pendiente' &&
-					(row.selectedAdmissionId === null || row.selectedAdmissionId === row.admissionId)
+					!isOtherModalitySelected &&
+					(row.status !== 'pendiente' || row.selectedAdmissionId === row.admissionId)
 			};
 		})
 		.filter(
@@ -115,6 +120,7 @@ export const load: PageServerLoad = async (event) => {
 		filters: { dateFrom, dateTo, status, process, search },
 		rows,
 		processes,
+		reviewFlowMode,
 		canReview: can(locals.user, 'documents.review'),
 		canUnlock: can(locals.user, 'documents.unlock')
 	};
@@ -136,8 +142,8 @@ export const actions: Actions = {
 		const status = clean(form.get('status'));
 		const reason = clean(form.get('reason'));
 		if (!ids.length) return fail(400, { message: 'Seleccione al menos una admisión.' });
-		if (status !== 'matriculado' && status !== 'devuelto')
-			return fail(400, { message: 'Seleccione un estado final válido.' });
+		if (!isReviewDecision(status))
+			return fail(400, { message: 'Seleccione un estado válido.' });
 		if (status === 'devuelto' && !reason)
 			return fail(400, { message: 'Debe indicar el motivo de devolución.' });
 		const context = auditContextFromEvent(event);
@@ -168,7 +174,7 @@ export const actions: Actions = {
 		}
 		return {
 			message:
-				'Admisión desbloqueada y devuelta a Pendiente. Si tenía matrícula, se anuló la selección de modalidad.'
+				'Admisión desbloqueada y devuelta a Pendiente. La selección de modalidad fue liberada.'
 		};
 	}
 };

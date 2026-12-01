@@ -9,6 +9,8 @@ import {
 } from '$lib/server/db/schema';
 import { auditedTransaction, writeAuditLog, type AuditContext } from '$lib/server/audit';
 import { assignmentKey } from '$lib/admission-outcomes';
+import { validateReviewTransition, type ReviewDecision } from '$lib/processing-status';
+import { getReviewFlowMode } from '$lib/server/settings';
 import { AdmissionConflict, lockOpenProcesses, selectionScope } from './enrollment';
 import { caracasDateKey, dateValue } from './processing';
 
@@ -22,7 +24,7 @@ async function processIdsFor(ids: number[]) {
 
 export async function reviewAdmissions(
 	ids: number[],
-	status: 'matriculado' | 'devuelto',
+	status: ReviewDecision,
 	reason: string,
 	context: AuditContext
 ) {
@@ -32,6 +34,7 @@ export async function reviewAdmissions(
 			tx,
 			processes.map((row) => row.processId)
 		);
+		const flowMode = await getReviewFlowMode(tx);
 		const selected = await tx
 			.select({
 				id: admissionProcessings.id,
@@ -57,11 +60,11 @@ export async function reviewAdmissions(
 		const groups = new Set<string>();
 		for (const row of selected) {
 			if (!row.enabled) throw new AdmissionConflict('El proceso está deshabilitado.');
-			if (row.selectedAdmissionId !== null)
+			if (row.selectedAdmissionId !== null && row.selectedAdmissionId !== row.admissionId)
 				throw new AdmissionConflict(
-					'Ya existe una matrícula para este estudiante, carrera y proceso. Desbloquee la matrícula elegida antes de cambiarla.'
+					'Ya existe otra modalidad seleccionada para este estudiante, carrera y proceso. Desbloquee la modalidad elegida antes de cambiarla.'
 				);
-			if (status === 'matriculado') {
+			if (status === 'documentos_revisados' || status === 'matriculado') {
 				const key = assignmentKey(row);
 				if (groups.has(key))
 					throw new AdmissionConflict(
@@ -69,31 +72,33 @@ export async function reviewAdmissions(
 					);
 				groups.add(key);
 			}
-			if (row.status === 'pendiente') continue;
-			const [active] = await tx
-				.select({ id: APActiveDates.codeId })
-				.from(APActiveDates)
-				.where(
-					and(
-						eq(APActiveDates.codeId, row.processId),
-						eq(APActiveDates.activeDate, dateValue(today))
-					)
-				);
-			if (
-				!(
-					row.status === 'devuelto' &&
-					status === 'matriculado' &&
-					row.processingDate.toISOString().slice(0, 10) === today &&
-					active
-				)
-			)
-				throw new AdmissionConflict(
-					'Solo se pueden revisar pendientes. Un Devuelto puede matricularse el mismo día mientras el proceso esté activo; los demás cambios requieren desbloqueo.'
-				);
+			let isSameDayActive = false;
+			if (row.status === 'devuelto' && row.processingDate.toISOString().slice(0, 10) === today) {
+				const [active] = await tx
+					.select({ id: APActiveDates.codeId })
+					.from(APActiveDates)
+					.where(
+						and(
+							eq(APActiveDates.codeId, row.processId),
+							eq(APActiveDates.activeDate, dateValue(today))
+						)
+					);
+				isSameDayActive = Boolean(active);
+			}
+			const transitionError = validateReviewTransition({
+				currentStatus: row.status,
+				targetStatus: status,
+				flowMode,
+				isSameDayActive
+			});
+			if (transitionError) throw new AdmissionConflict(transitionError);
 		}
 		const reviewedAt = new Date();
 		for (const row of selected) {
-			if (status === 'matriculado')
+			if (
+				(status === 'documentos_revisados' || status === 'matriculado') &&
+				row.selectedAdmissionId === null
+			) {
 				await tx.insert(admissionSelections).values({
 					studentId: row.studentId,
 					careerId: row.careerId,
@@ -102,6 +107,7 @@ export async function reviewAdmissions(
 					selectedAt: reviewedAt,
 					selectedByUserId: context.actorUserId
 				});
+			}
 			await tx
 				.update(admissionProcessings)
 				.set({
@@ -117,7 +123,11 @@ export async function reviewAdmissions(
 				entityId: row.id,
 				before: { status: row.status },
 				after: { status },
-				metadata: { admissionId: row.admissionId, reason: status === 'devuelto' ? reason : null }
+				metadata: {
+					admissionId: row.admissionId,
+					reason: status === 'devuelto' ? reason : null,
+					flowMode
+				}
 			});
 		}
 		return selected.length;
@@ -145,9 +155,11 @@ export async function unlockAdmission(id: number, reason: string, context: Audit
 			.for('update');
 		if (!row) throw new AdmissionConflict('La admisión no existe.');
 		if (row.selectedAdmissionId !== null && row.selectedAdmissionId !== row.admissionId)
-			throw new AdmissionConflict('Desbloquee primero la matrícula de la modalidad seleccionada.');
-		if (row.status === 'pendiente') throw new AdmissionConflict('La admisión ya está pendiente.');
-		if (row.selectedAdmissionId === row.admissionId)
+			throw new AdmissionConflict('Desbloquee primero la modalidad seleccionada.');
+		const hasOwnSelection = row.selectedAdmissionId === row.admissionId;
+		if (row.status === 'pendiente' && !hasOwnSelection)
+			throw new AdmissionConflict('La admisión ya está pendiente.');
+		if (hasOwnSelection)
 			await tx
 				.delete(admissionSelections)
 				.where(eq(admissionSelections.admissionId, row.admissionId));
@@ -157,6 +169,7 @@ export async function unlockAdmission(id: number, reason: string, context: Audit
 				status: 'pendiente',
 				reviewedAt: null,
 				reviewedByUserId: null,
+				returnReason: null,
 				unlockedAt: new Date(),
 				unlockedByUserId: context.actorUserId,
 				unlockReason: reason
@@ -166,12 +179,13 @@ export async function unlockAdmission(id: number, reason: string, context: Audit
 			action: 'admission_document.unlocked',
 			entityType: 'admission_processing',
 			entityId: id,
-			before: { status: row.status },
-			after: { status: 'pendiente' },
+			before: { status: row.status, selectedAdmissionId: row.selectedAdmissionId },
+			after: { status: 'pendiente', selectedAdmissionId: null },
 			metadata: {
 				admissionId: row.admissionId,
 				reason,
-				enrollmentCancelled: row.selectedAdmissionId === row.admissionId
+				enrollmentCancelled: row.status === 'matriculado',
+				selectionReleased: hasOwnSelection
 			}
 		});
 	});

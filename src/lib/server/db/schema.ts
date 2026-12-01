@@ -295,7 +295,7 @@ export const admissionProcessings = mysqlTable(
 		generatedByUserId: varchar('generated_by_user_id', { length: 36 })
 			.notNull()
 			.references(() => user.id),
-		status: varchar('status', { length: 16 }).notNull().default('pendiente'),
+		status: varchar('status', { length: 32 }).notNull().default('pendiente'),
 		reviewedAt: timestamp('reviewed_at', { fsp: 3 }),
 		reviewedByUserId: varchar('reviewed_by_user_id', { length: 36 }).references(() => user.id),
 		returnReason: varchar('return_reason', { length: 500 }),
@@ -308,4 +308,11 @@ export const admissionProcessings = mysqlTable(
 		index('admission_processings_generated_by_idx').on(table.generatedByUserId)
 	]
 );
+
+export const appSettings = mysqlTable('app_settings', {
+	key: varchar('key', { length: 64 }).primaryKey(),
+	value: varchar('value', { length: 255 }).notNull(),
+	updatedAt: timestamp('updated_at', { fsp: 3 }).defaultNow().notNull(),
+	updatedByUserId: varchar('updated_by_user_id', { length: 36 }).references(() => user.id)
+});
 export * from './auth.schema';

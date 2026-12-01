@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { REVIEW_FLOW_LABELS, REVIEW_FLOW_MODES } from '$lib/processing-status';
 
-	let { data } = $props();
+	let { data, form } = $props();
 </script>
 
 <svelte:head>
@@ -15,7 +17,14 @@
 </div>
 
 <h1>Administración</h1>
-<p class="subtitle">Gestione los usuarios, sus permisos y el registro de actividad de DIGAIPE.</p>
+<p class="subtitle">Gestione los usuarios, sus permisos, el flujo de revisión y el registro de actividad de DIGAIPE.</p>
+
+{#if form?.error}
+	<div class="report-alert alert-error mt-4" role="alert">{form.error}</div>
+{/if}
+{#if form?.message}
+	<div class="report-alert alert-success mt-4" role="status">{form.message}</div>
+{/if}
 
 <section class="report-card" aria-labelledby="admin-tools">
 	<h2 id="admin-tools" class="report-title">Herramientas de administración</h2>
@@ -35,3 +44,76 @@
 	</div>
 </section>
 
+{#if data.canManageSettings}
+	<section class="report-card mt-4" aria-labelledby="review-flow-settings">
+		<h2 id="review-flow-settings" class="report-title">Flujo de revisión y matrícula</h2>
+		<p class="subtitle">
+			Define si los revisores pueden matricular directamente desde <strong>Pendiente</strong> o si
+			deben registrar primero <strong>Documentos revisados</strong>.
+		</p>
+		<form method="POST" action="?/updateReviewFlow" class="flow-settings-form" use:enhance>
+			<div class="flow-settings-grid">
+				<div class="flow-field">
+					<label for="reviewFlowMode">Modo de flujo</label>
+					<select id="reviewFlowMode" name="reviewFlowMode">
+						{#each REVIEW_FLOW_MODES as mode (mode)}
+							<option value={mode} selected={data.reviewFlowMode === mode}>
+								{REVIEW_FLOW_LABELS[mode]}
+							</option>
+						{/each}
+					</select>
+				</div>
+				<div class="flow-field">
+					<label for="reviewFlowReason">Motivo del cambio</label>
+					<input
+						id="reviewFlowReason"
+						name="reason"
+						type="text"
+						maxlength="500"
+						placeholder="Indique el motivo del cambio..."
+						required
+					/>
+				</div>
+				<div class="flow-actions">
+					<button type="submit" class="btn-submit">Guardar flujo</button>
+				</div>
+			</div>
+		</form>
+	</section>
+{/if}
+
+<style>
+	.flow-settings-form {
+		margin-top: 1rem;
+	}
+	.flow-settings-grid {
+		display: grid;
+		grid-template-columns: minmax(280px, 1.4fr) minmax(240px, 1fr) auto;
+		gap: 1rem;
+		align-items: end;
+	}
+	.flow-field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+	}
+	.flow-field label {
+		font-weight: 600;
+		font-size: 0.9rem;
+		color: #1e293b;
+	}
+	.flow-field select,
+	.flow-field input {
+		width: 100%;
+		box-sizing: border-box;
+	}
+	.flow-actions {
+		display: flex;
+		align-items: flex-end;
+	}
+	@media (max-width: 860px) {
+		.flow-settings-grid {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

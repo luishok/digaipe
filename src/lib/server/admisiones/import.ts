@@ -743,7 +743,7 @@ async function annotateExistingAdmissions(rows: AdmissionPreviewRow[], catalogs:
 			if (!matches) row.errors.push({ row: row.row, field: 'Moda_Ingre', message: 'Ya existe esta admisión y modalidad con datos distintos. No se sobrescribirá.' });
 			else if (warn) row.warnings.push({ row: row.row, field: 'Moda_Ingre', message: `La admisión #${same.id} ya existe. Se omitirá sin modificarla.` });
 		} else if (group.length && warn) row.warnings.push({ row: row.row, field: 'Moda_Ingre', message: group[0].selectedId !== null
-			? 'Ya existe una matrícula para esta carrera y proceso. Esta alternativa quedará como No matriculado — otra modalidad seleccionada.'
+			? 'Ya existe una modalidad seleccionada para esta carrera y proceso. Esta alternativa quedará como No matriculado — otra modalidad seleccionada.'
 			: 'Ya existe otra modalidad para este estudiante, carrera y proceso. Solo podrá matricularse por una.' });
 	}
 }

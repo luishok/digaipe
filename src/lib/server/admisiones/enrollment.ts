@@ -29,8 +29,8 @@ export const selectionScope = () =>
 	);
 
 export const admissionOutcomeSql = () => sql<'matriculado' | 'no_matriculado' | 'pendiente'>`CASE
-	WHEN ${admissionSelections.admissionId} = ${admissions.id} THEN 'matriculado'
-	WHEN ${admissionSelections.admissionId} IS NOT NULL OR ${proceso_admission.closedAt} IS NOT NULL THEN 'no_matriculado'
+	WHEN ${admissionSelections.admissionId} = ${admissions.id} AND ${admissionProcessings.status} = 'matriculado' THEN 'matriculado'
+	WHEN (${admissionSelections.admissionId} IS NOT NULL AND ${admissionSelections.admissionId} <> ${admissions.id}) OR ${proceso_admission.closedAt} IS NOT NULL THEN 'no_matriculado'
 	ELSE 'pendiente' END`;
 
 export const alternativeCountSql =
@@ -75,6 +75,13 @@ export async function assertAdmissionUsable(
 		throw new AdmissionConflict('El proceso no está activo hoy.');
 	if (eligible.selectedId !== null && eligible.selectedId !== admissionId)
 		throw new AdmissionConflict('No matriculado: otra modalidad seleccionada.');
+	return {
+		admissionId: admission.id,
+		studentId: admission.studentId,
+		careerId: admission.careerId,
+		procesoId: admission.procesoId,
+		selectedId: eligible.selectedId
+	};
 }
 
 export async function getEnrollmentReport(reader: Reader = db, processCodes?: string[]) {

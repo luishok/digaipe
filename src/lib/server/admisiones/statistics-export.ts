@@ -3,6 +3,7 @@ import type { ReportRow, StatisticsReport, StatisticsSpec } from './statistics';
 import { csvLine } from './csv';
 import { buildEnrollmentCsv, buildEnrollmentPdf } from './enrollment-export';
 import { formatDateTime } from '../../dates';
+import { processingStatusLabel } from '../../processing-status';
 import {
 	formatCount,
 	formatDate,
@@ -46,7 +47,7 @@ const FLAT_FIELDS: FlatField[] = [
 	{ key: 'student', header: 'Estudiante', studentOnly: true, value: (r) => r.student },
 	{ key: 'fOrigen', header: 'Fecha asignación origen', value: (r) => formatDate(r.assignmentDate) },
 	{ key: 'fDigaipe', header: 'Fecha válida DIGAIPE', value: (r) => formatDate(r.processingDate) },
-	{ key: 'estado', header: 'Estado', value: (r) => r.status ?? '' },
+	{ key: 'estado', header: 'Estado', value: (r) => processingStatusLabel(r.status) },
 	{ key: 'periodo', header: 'Período', value: (r) => r.period },
 	{ key: 'ano', header: 'Año', value: (r) => r.year },
 	{ key: 'etapa', header: 'Etapa', value: (r) => r.stage },
@@ -142,6 +143,7 @@ export function buildStatisticsCsv(report: StatisticsReport, meta: ExportMeta = 
 			csvLine(['No procesados', r.noProcesados]),
 			csvLine(['Procesados', r.procesados]),
 			csvLine(['Pendiente', r.byStatus.pendiente]),
+			csvLine(['Documentos revisados', r.byStatus.documentos_revisados]),
 			csvLine(['Matriculado', r.byStatus.matriculado]),
 			csvLine(['Devuelto', r.byStatus.devuelto]),
 			'',
@@ -163,6 +165,7 @@ export function buildStatisticsCsv(report: StatisticsReport, meta: ExportMeta = 
 				m.dimensionLabel,
 				'No procesado',
 				'Pendiente',
+				'Documentos revisados',
 				'Matriculado',
 				'Devuelto',
 				'Total',
@@ -173,6 +176,7 @@ export function buildStatisticsCsv(report: StatisticsReport, meta: ExportMeta = 
 					row.label,
 					row.noProcesado,
 					row.pendiente,
+					row.documentos_revisados,
 					row.matriculado,
 					row.devuelto,
 					row.total,
@@ -183,6 +187,7 @@ export function buildStatisticsCsv(report: StatisticsReport, meta: ExportMeta = 
 				'TOTAL',
 				m.totals.noProcesado,
 				m.totals.pendiente,
+				m.totals.documentos_revisados,
 				m.totals.matriculado,
 				m.totals.devuelto,
 				m.totals.total,
@@ -272,7 +277,7 @@ function drawGeneral(doc: ReportDoc, report: StatisticsReport) {
 		{
 			key: 'estado',
 			col: { header: 'Estado', width: stud ? 62 : 80 },
-			value: (r) => r.status ?? ''
+			value: (r) => processingStatusLabel(r.status)
 		},
 		{ key: 'carrera', col: { header: 'Carrera', width: 110, wrap: true }, value: (r) => r.career },
 		{ key: 'proceso', col: { header: 'Proceso', width: 70, wrap: true }, value: (r) => r.process },
@@ -457,6 +462,7 @@ function drawReconciliacion(doc: ReportDoc, report: StatisticsReport) {
 	);
 	doc.legend([
 		{ label: 'Pendiente', color: statusColors.pendiente },
+		{ label: 'Documentos revisados', color: statusColors.documentos_revisados },
 		{ label: 'Matriculado', color: statusColors.matriculado },
 		{ label: 'Devuelto', color: statusColors.devuelto },
 		...(throughput ? [] : [{ label: 'No procesado', color: statusColors['no procesado'] }])
@@ -470,6 +476,13 @@ function drawReconciliacion(doc: ReportDoc, report: StatisticsReport) {
 			pct: pctOf(r.byStatus.pendiente),
 			indent: throughput ? 12 : 24,
 			tone: statusColors.pendiente
+		},
+		{
+			label: 'Documentos revisados',
+			count: r.byStatus.documentos_revisados,
+			pct: pctOf(r.byStatus.documentos_revisados),
+			indent: throughput ? 12 : 24,
+			tone: statusColors.documentos_revisados
 		},
 		{
 			label: 'Matriculado',
@@ -563,13 +576,14 @@ function drawReconciliacion(doc: ReportDoc, report: StatisticsReport) {
 		title: `Matriz ${m.dimensionLabel} × Estado`,
 		fontSize: 7.5,
 		columns: [
-			{ header: m.dimensionLabel, width: 152 },
-			{ header: 'No proc.', width: 64, align: 'right', mono: true },
-			{ header: 'Pend.', width: 60, align: 'right', mono: true },
-			{ header: 'Matríc.', width: 64, align: 'right', mono: true },
-			{ header: 'Devu.', width: 60, align: 'right', mono: true },
-			{ header: 'Total', width: 58, align: 'right', mono: true },
-			{ header: '% Mat.', width: 74, align: 'right', mono: true }
+			{ header: m.dimensionLabel, width: 140 },
+			{ header: 'No proc.', width: 54, align: 'right', mono: true },
+			{ header: 'Pend.', width: 52, align: 'right', mono: true },
+			{ header: 'Doc. rev.', width: 58, align: 'right', mono: true },
+			{ header: 'Matríc.', width: 54, align: 'right', mono: true },
+			{ header: 'Devu.', width: 52, align: 'right', mono: true },
+			{ header: 'Total', width: 54, align: 'right', mono: true },
+			{ header: '% Mat.', width: 68, align: 'right', mono: true }
 		],
 		rows: [
 			...m.rows.map((row) => ({
@@ -577,6 +591,7 @@ function drawReconciliacion(doc: ReportDoc, report: StatisticsReport) {
 					row.label,
 					row.noProcesado,
 					row.pendiente,
+					row.documentos_revisados,
 					row.matriculado,
 					row.devuelto,
 					row.total,
@@ -588,6 +603,7 @@ function drawReconciliacion(doc: ReportDoc, report: StatisticsReport) {
 					'TOTAL',
 					m.totals.noProcesado,
 					m.totals.pendiente,
+					m.totals.documentos_revisados,
 					m.totals.matriculado,
 					m.totals.devuelto,
 					m.totals.total,

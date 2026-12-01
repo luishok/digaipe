@@ -4,18 +4,36 @@
 	import { invalidateAll } from '$app/navigation';
 	import { formatDate } from '$lib/dates';
 	import { page } from '$app/state';
+	import { processingStatusLabel, type ReviewDecision } from '$lib/processing-status';
 
 	let { data, form } = $props();
 
 	// Estados locales para la decisión de revisión
-	let decisionStatus = $state<'matriculado' | 'devuelto'>('matriculado');
+	let decisionStatus = $state<ReviewDecision>('documentos_revisados');
 	let decisionReason = $state('');
 
-	function handleStatusChange(status: 'matriculado' | 'devuelto') {
+	function handleStatusChange(status: ReviewDecision) {
 		decisionStatus = status;
-		if (status === 'matriculado') {
+		if (status !== 'devuelto') {
 			decisionReason = '';
 		}
+	}
+
+	function unlockButtonLabel(row: (typeof data.rows)[number]) {
+		if (row.status === 'matriculado') return 'Anular matrícula y desbloquear';
+		if (row.status === 'pendiente' && row.selectedAdmissionId === row.admissionId)
+			return 'Liberar modalidad';
+		return 'Desbloquear';
+	}
+
+	function unlockConfirmMessage(row: (typeof data.rows)[number]) {
+		if (row.status === 'matriculado') {
+			return '¿Anular esta matrícula y devolverla a pendiente? Las modalidades alternativas volverán a estar disponibles.';
+		}
+		if (row.selectedAdmissionId === row.admissionId) {
+			return '¿Desbloquear esta admisión y liberar la modalidad seleccionada? Las modalidades alternativas volverán a estar disponibles.';
+		}
+		return null;
 	}
 
 	// Keep the active filters on action URLs so they survive the POST (with or without JS).
@@ -40,13 +58,18 @@
 <style>
 .label-title{
     display: flex;
-    flex:column;
+    flex-direction: column;
+}
+.flow-mode-hint {
+	margin: 0 0 0.75rem 0;
+	font-size: 0.85rem;
+	color: #475569;
 }
 /* Contenedor track */
 .switch-container {
 	position: relative;
 	display: inline-grid;
-	grid-template-columns: 1fr 1fr;
+	grid-template-columns: repeat(3, 1fr);
 	align-items: center;
 	background-color: #e5e7eb;
 	padding: 3px;
@@ -64,21 +87,23 @@
 	top: 3px;
 	bottom: 3px;
 	left: 3px;
-	width: calc(50% - 3px);
+	width: calc((100% - 6px) / 3);
 	background-color: #ffffff;
 	border-radius: 9999px;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 2px 5px rgba(0, 0, 0, 0.08);
 	pointer-events: none;
-	/* Transición con efecto de rebote sutil */
 	transition: transform 0.28s cubic-bezier(0.34, 1.3, 0.64, 1),
 	            box-shadow 0.25s ease;
 	will-change: transform;
 	z-index: 1;
 }
 
-/* Desplazamiento a la segunda posición */
-.switch-container.is-devuelto .switch-glider {
+.switch-container.is-matriculado .switch-glider {
 	transform: translateX(100%);
+}
+
+.switch-container.is-devuelto .switch-glider {
+	transform: translateX(200%);
 }
 
 /* Opciones (textos y radio) por encima de la pastilla */
@@ -86,10 +111,11 @@
 	position: relative;
 	z-index: 2;
 	display: inline-flex;
+	flex-direction: row;
 	justify-content: center;
 	align-items: center;
 	gap: 0.45rem;
-	padding: 0.35rem 0.95rem;
+	padding: 0.45rem 0.9rem;
 	font-size: 0.875rem;
 	font-weight: 500;
 	color: #6b7280;
@@ -97,6 +123,11 @@
 	line-height: 1;
 	transition: color 0.22s ease;
 	white-space: nowrap;
+}
+
+.motivo-devolucion-text {
+	width: 100%;
+	min-width: 280px;
 }
 
 .switch-option:hover {
@@ -108,21 +139,24 @@
 	font-weight: 600;
 }
 
-/* Micro-animación de escala al pulsar (efecto táctil) */
 .switch-container:active .switch-glider {
 	transform: scaleX(0.96) scaleY(0.94);
 }
 
-.switch-container.is-devuelto:active .switch-glider {
+.switch-container.is-matriculado:active .switch-glider {
 	transform: translateX(100%) scaleX(0.96) scaleY(0.94);
 }
 
-/* Indicadores de estado con pulso sutil */
+.switch-container.is-devuelto:active .switch-glider {
+	transform: translateX(200%) scaleX(0.96) scaleY(0.94);
+}
+
+/* Indicadores de estado */
 .status-indicator {
 	width: 8px;
 	height: 8px;
 	border-radius: 50%;
-	transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), 
+	transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
 	            opacity 0.2s ease;
 	opacity: 0.6;
 	transform: scale(0.85);
@@ -131,6 +165,10 @@
 .switch-option.active .status-indicator {
 	opacity: 1;
 	transform: scale(1.15);
+}
+
+.dot-documentos-revisados {
+	background-color: #2563eb;
 }
 
 .dot-matriculado {
@@ -201,6 +239,7 @@
                     <select name="status">
                         <option value="">Todos</option>
                         <option value="pendiente" selected={data.filters.status === 'pendiente'}>Pendiente</option>
+                        <option value="documentos_revisados" selected={data.filters.status === 'documentos_revisados'}>Documentos revisados</option>
                         <option value="matriculado" selected={data.filters.status === 'matriculado'}>Matriculado</option>
                         <option value="devuelto" selected={data.filters.status === 'devuelto'}>Devuelto</option>
                         <option value="no_matriculado" selected={data.filters.status === 'no_matriculado'}>No matriculado</option>
@@ -272,14 +311,13 @@
                                     <input type="checkbox" name="processingId" value={row.id} class="row-checkbox" />
                                 {:else}
                                     <input type="checkbox" name="processingId" disabled value={row.id} class="row-checkbox" />
-                                {/if }
-                                
+                                {/if}
                             </td>
                         {/if}
                         <td class="whitespace-nowrap">{formatDate(row.processingDate)}</td>
                         <td>
                             <span class="status-badge {row.outcome === 'no_matriculado' ? '' : `status-${row.status?.toLowerCase()}`}">
-                                {row.outcome === 'no_matriculado' ? 'No matriculado' : row.status}
+                                {row.outcome === 'no_matriculado' ? 'No matriculado' : processingStatusLabel(row.status)}
                             </span>
                         </td>
                         <td><code class="code-tag">{row.processCode}</code></td>
@@ -306,9 +344,12 @@
                                         value={row.id}
                                         class="btn-unlock"
                                         disabled={!row.canUnlockRow}
-                                        onclick={(event) => { if (row.status === 'matriculado' && !confirm('¿Anular esta matrícula y devolverla a pendiente? Las modalidades alternativas volverán a estar disponibles.')) event.preventDefault(); }}
+                                        onclick={(event) => {
+                                            const msg = unlockConfirmMessage(row);
+                                            if (msg && !confirm(msg)) event.preventDefault();
+                                        }}
                                     >
-                                        {row.status === 'matriculado' ? 'Anular matrícula y desbloquear' : 'Desbloquear'}
+                                        {unlockButtonLabel(row)}
                                     </button>
                                 </div>
                             </td>
@@ -323,47 +364,65 @@
 	{#if data.canReview}
 		<fieldset class="filter-card mt-4">
 			<legend>Decisión para las seleccionadas</legend>
+			<p class="flow-mode-hint">
+				{#if data.reviewFlowMode === 'strict'}
+					<strong>Flujo estricto activo:</strong> primero marque <em>Documentos revisados</em> y luego <em>Matricular</em>.
+				{:else}
+					<strong>Flujo flexible activo:</strong> puede marcar <em>Documentos revisados</em> como paso intermedio o <em>Matricular</em> directamente.
+				{/if}
+			</p>
 
 			<div class="filter-row-flex align-end">
-				<!-- Opciones tipo Radio -->
-				<!-- Interruptor Segmentado de Estado -->
-                <!-- Interruptor Segmentado Animado -->
-<div class="label-input">
-	<span class="label-title">Decisión</span>
-	<div 
-		class="switch-container" 
-		class:is-devuelto={decisionStatus === 'devuelto'}
-	>
-		<!-- Pastilla deslizante animada -->
-		<span class="switch-glider" aria-hidden="true"></span>
+				<div class="label-input">
+					<span class="label-title">Decisión</span>
+					<div 
+						class="switch-container" 
+						class:is-matriculado={decisionStatus === 'matriculado'}
+						class:is-devuelto={decisionStatus === 'devuelto'}
+					>
+						<span class="switch-glider" aria-hidden="true"></span>
 
-		<label class="switch-option" class:active={decisionStatus === 'matriculado'}>
-			<input
-				type="radio"
-				name="status"
-				value="matriculado"
-				class="sr-only"
-				checked={decisionStatus === 'matriculado'}
-				onchange={() => handleStatusChange('matriculado')}
-			/>
-			<span class="status-indicator dot-matriculado"></span>
-			Matricular
-		</label>
+						<label class="switch-option" class:active={decisionStatus === 'documentos_revisados'}>
+							<input
+								type="radio"
+								name="status"
+								value="documentos_revisados"
+								class="sr-only"
+								checked={decisionStatus === 'documentos_revisados'}
+								onchange={() => handleStatusChange('documentos_revisados')}
+							/>
+							<span class="status-indicator dot-documentos-revisados"></span>
+							Documentos revisados
+						</label>
 
-		<label class="switch-option" class:active={decisionStatus === 'devuelto'}>
-			<input
-				type="radio"
-				name="status"
-				value="devuelto"
-				class="sr-only"
-				checked={decisionStatus === 'devuelto'}
-				onchange={() => handleStatusChange('devuelto')}
-			/>
-			<span class="status-indicator dot-devuelto"></span>
-			Devolver
-		</label>
-	</div>
-</div>
+						<label class="switch-option" class:active={decisionStatus === 'matriculado'}>
+							<input
+								type="radio"
+								name="status"
+								value="matriculado"
+								class="sr-only"
+								checked={decisionStatus === 'matriculado'}
+								onchange={() => handleStatusChange('matriculado')}
+							/>
+							<span class="status-indicator dot-matriculado"></span>
+							Matricular
+						</label>
+
+						<label class="switch-option" class:active={decisionStatus === 'devuelto'}>
+							<input
+								type="radio"
+								name="status"
+								value="devuelto"
+								class="sr-only"
+								checked={decisionStatus === 'devuelto'}
+								onchange={() => handleStatusChange('devuelto')}
+							/>
+							<span class="status-indicator dot-devuelto"></span>
+							Devolver
+						</label>
+					</div>
+				</div>
+
 				<!-- Campo de Motivo condicionado -->
 				<div class="label-input flex-1">
 					<label>
@@ -375,9 +434,11 @@
 							maxlength="500"
 							placeholder={decisionStatus === 'devuelto'
 								? 'Especifique la razón de devolución...'
-								: 'No aplica para matriculado'}
+								: decisionStatus === 'documentos_revisados'
+									? 'No aplica para documentos revisados'
+									: 'No aplica para matriculado'}
 							bind:value={decisionReason}
-							disabled={decisionStatus === 'matriculado'}
+							disabled={decisionStatus !== 'devuelto'}
 							required={decisionStatus === 'devuelto'}
 						/>
 					</label>

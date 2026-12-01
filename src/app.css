@@ -1005,6 +1005,16 @@ input[type='password'] {
     color: #16a34a;
 }
 
+.alert-info {
+    background-color: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1e40af;
+}
+
+.alert-info .alert-icon {
+    color: #2563eb;
+}
+
 /* Botones de Exportación */
 .export-actions {
     display: flex;
@@ -1180,7 +1190,9 @@ input[type='password'] {
     color: #92400e;
 }
 
-.status-badge.status-en-proceso {
+.status-badge.status-en-proceso,
+.status-badge.status-documentos_revisados,
+.status-badge.status-documentos-revisados {
     background-color: #dbeafe;
     color: #1e40af;
 }

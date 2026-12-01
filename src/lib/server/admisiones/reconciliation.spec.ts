@@ -47,6 +47,21 @@ test('unselected alternatives collapse to one assignment and retain all processi
 	assert.deepEqual(rows[0].processingIds, [1, 2]);
 });
 
+test('documentos_revisados takes precedence over pendiente and devuelto when unselected', () => {
+	const rows = collapseReconciliationOffers([
+		offer({ selectedAdmissionId: null, status: 'pendiente' }),
+		offer({
+			admissionId: 2,
+			selectedAdmissionId: null,
+			processingId: 2,
+			status: 'documentos_revisados',
+			modality: 'CV'
+		})
+	]);
+	assert.equal(rows[0].status, 'documentos_revisados');
+	assert.deepEqual(rows[0].processingIds, [1, 2]);
+});
+
 test('the selected offer retains its own assignment date when another offer was assigned earlier', () => {
 	const rows = collapseReconciliationOffers([
 		offer({

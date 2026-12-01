@@ -33,7 +33,8 @@ export const PERMISSIONS = [
 	'documents.review',
 	'documents.unlock',
 	'audit.view',
-	'users.manage'
+	'users.manage',
+	'settings.manage'
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

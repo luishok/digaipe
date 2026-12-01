@@ -70,6 +70,7 @@ const viewRules: { route: string; anyOf: Permission[] }[] = [
 // decides who may use it. `null` means any signed-in user.
 const writeRules: Record<string, Permission | null> = {
 	'/digaipe POST signOut': null,
+	'/digaipe/admin POST updateReviewFlow': 'settings.manage',
 	'/digaipe/admin/roles POST create': 'users.manage',
 	'/digaipe/admin/roles POST setRole': 'users.manage',
 	'/digaipe/admin/roles POST delete': 'users.manage',

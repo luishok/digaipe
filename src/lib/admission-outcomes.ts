@@ -26,16 +26,18 @@ export function admissionOutcome(
 		'admissionId' | 'selectedAdmissionId' | 'closedAt' | 'processingStatus'
 	>
 ) {
-	if (row.selectedAdmissionId === row.admissionId)
+	if (row.selectedAdmissionId === row.admissionId && row.processingStatus === 'matriculado')
 		return { outcome: 'matriculado' as const, reason: '' };
-	if (row.selectedAdmissionId !== null)
+	if (row.selectedAdmissionId !== null && row.selectedAdmissionId !== row.admissionId)
 		return { outcome: 'no_matriculado' as const, reason: 'Otra modalidad seleccionada' };
 	const reason =
 		row.processingStatus === 'devuelto'
 			? 'Documentación devuelta'
-			: row.processingStatus
-				? 'Trámite incompleto'
-				: '';
+			: row.processingStatus === 'documentos_revisados'
+				? 'Documentos revisados (sin matrícula)'
+				: row.processingStatus
+					? 'Trámite incompleto'
+					: '';
 	return { outcome: row.closedAt ? ('no_matriculado' as const) : ('pendiente' as const), reason };
 }
 
@@ -103,6 +105,7 @@ export function buildEnrollmentReport(
 			const sorted = [...group].sort((a, b) => a.admissionId - b.admissionId);
 			const row =
 				sorted.find((r) => r.selectedAdmissionId === r.admissionId) ??
+				sorted.find((r) => r.processingStatus === 'documentos_revisados') ??
 				sorted.find((r) => r.processingStatus === 'pendiente') ??
 				sorted.find((r) => r.processingStatus === 'devuelto') ??
 				sorted[0];

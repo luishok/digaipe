@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { can } from '$lib/permissions';
 	import { formatDate, formatDateTime } from '$lib/dates';
+	import { processingStatusLabel } from '$lib/processing-status';
 
 	let { data, form } = $props();
 	const admission = $derived(data.admission);
@@ -93,12 +94,14 @@
 					? 'alert-error'
 					: processing.status === 'matriculado'
 						? 'alert-success'
-						: 'alert-warning'}"
+						: processing.status === 'documentos_revisados'
+							? 'alert-info'
+							: 'alert-warning'}"
 				role={processing.status === 'devuelto' ? 'alert' : 'status'}
 				style="width: 100%"
 			>
 				<div>
-					<span class="status-badge status-{processing.status}">{processing.status}</span>
+					<span class="status-badge status-{processing.status}">{processingStatusLabel(processing.status)}</span>
 					<ul class="alert-list">
 						<li>
 							Planilla generada el {formatDate(processing.processingDate)}

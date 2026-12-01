@@ -121,6 +121,7 @@ export { formatDate } from '../../dates';
 /** Semantic colors for review statuses, shared by tables, funnel bars and legend. */
 export const statusColors: Record<string, RGB> = {
 	pendiente: rgb(0.85, 0.6, 0.13),
+	documentos_revisados: rgb(0.18, 0.42, 0.72),
 	matriculado: rgb(0.16, 0.55, 0.3),
 	devuelto: rgb(0.72, 0.23, 0.2),
 	'no procesado': rgb(0.5, 0.53, 0.57)
