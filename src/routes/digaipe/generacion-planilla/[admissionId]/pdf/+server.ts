@@ -52,6 +52,8 @@ async function pdfResponse(event: Parameters<RequestHandler>[0], registerProcess
 	const pdfBytes = await fillDigaipePDF({
 		numeroRegistro: planillaFields.planilla,
 		admissionReference: planillaFields.admissionReference,
+		oficio: admission.processCode,
+		condicion: admission.ocreCode ?? '',
 		programaAcademico: planillaFields.prog,
 		periodoIngreso: admission.periodoIngreso,
 		modalidad: planillaFields.mod,

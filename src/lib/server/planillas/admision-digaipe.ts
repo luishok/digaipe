@@ -5,6 +5,8 @@ import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 type DigaipePlanillaData = {
 	numeroRegistro?: string | number | null;
 	admissionReference?: string;
+	oficio?: string | null;
+	condicion?: string | null;
 	programaAcademico?: string | null;
 	periodoIngreso?: string | null;
 	modalidad?: string | null;
@@ -30,6 +32,8 @@ export async function fillDigaipePDF(student: DigaipePlanillaData) {
 	const form = pdfDoc.getForm();
 	const page = pdfDoc.getPages()[0];
 	form.getTextField('Planilla').setText(text(student.numeroRegistro));
+	form.getTextField('Oficio').setText(text(student.oficio));
+	form.getTextField('Condicion').setText(text(student.condicion));
 	form.getTextField('Prog').setText(text(student.programaAcademico));
 	form.getTextField('Periodo_ingreso').setText(text(student.periodoIngreso));
 	form.getTextField('Mod').setText(text(student.modalidad));

@@ -166,7 +166,7 @@ type PlanillaSource = Pick<
 export function buildLegacyPlanillaFields(admission: PlanillaSource) {
 	const processPrefix = admissionProcessPrefix(admission.processCode);
 	const clave = admission.clave ?? admission.opcion;
-	const planilla = `. ${processPrefix}${clave}${admission.cedula}`;
+	const planilla = `. ${processPrefix}${clave}${admission.cedula}/${admission.activeDate.getFullYear()}`;
 
 	return {
 		fechaMat: formatDate(admission.activeDate),
